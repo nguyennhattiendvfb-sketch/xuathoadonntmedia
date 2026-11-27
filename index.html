@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NT MEDIA - In hóa đơn</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#f3f4f6;color:#111}
+header{background:#111;color:#fff;padding:14px 20px;display:flex;align-items:center;gap:12px}
+.logo{border:2px solid #fff;padding:2px 10px;font-weight:800;letter-spacing:2px;font-size:20px}
+header small{opacity:.7}
+nav{display:flex;gap:8px;padding:14px 20px 0;flex-wrap:wrap}
+nav button{flex:1;min-width:140px;padding:12px;border:2px solid #111;background:#fff;font-weight:700;font-size:15px;border-radius:8px;cursor:pointer}
+nav button.on{background:#111;color:#fff}
+main{display:grid;grid-template-columns:1fr 360px;gap:20px;padding:16px 20px;align-items:start}
+@media(max-width:820px){main{grid-template-columns:1fr}}
+.panel{background:#fff;border-radius:10px;padding:16px;box-shadow:0 1px 4px #0002}
+.panel h3{margin:0 0 10px;font-size:16px}
+label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}
+input,textarea{width:100%;padding:9px;border:1px solid #bbb;border-radius:6px;font:inherit}
+.row{display:grid;grid-template-columns:1fr 110px 60px 34px;gap:6px;margin-bottom:6px}
+.btn{padding:10px 16px;border:0;border-radius:8px;background:#111;color:#fff;font-weight:700;cursor:pointer;font-size:14px}
+.btn.alt{background:#fff;color:#111;border:2px solid #111}
+.btn.del{padding:0;background:#c62828}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:10px 14px;border:2px solid #111;border-radius:8px;background:#fff;font-weight:700;cursor:pointer}
+.chip:hover{background:#111;color:#fff}
+.acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+details{margin-top:14px}
+summary{cursor:pointer;font-weight:600;font-size:13px}
+.preview{position:sticky;top:10px}
+.sheet{background:#fff;padding:14px 8px;box-shadow:0 1px 6px #0003;margin:0 auto}
+/* ===== BILL ===== */
+#bill{width:72mm;max-width:100%;margin:0 auto;background:#fff;color:#000;font-family:"Courier New",ui-monospace,monospace;font-size:12.5px;line-height:1.35;padding:2mm}
+#bill .c{text-align:center}
+#bill .brand{font-size:26px;font-weight:900;letter-spacing:3px;border:2.5px solid #000;display:inline-block;padding:2px 10px;margin:4px 0}
+#bill .tag{font-size:10.5px;letter-spacing:1px}
+#bill hr{border:0;border-top:1px dashed #000;margin:6px 0}
+#bill .f{display:flex;justify-content:space-between;gap:6px}
+#bill .b{font-weight:700}
+#bill .big{font-size:16px;font-weight:900}
+#bill .it{margin:3px 0}
+#bill pre{white-space:pre-wrap;word-break:break-all;margin:2px 0;font:inherit}
+@media print{
+ @page{size:80mm auto;margin:2mm}
+ body{background:#fff}
+ header,nav,main>.panel,.preview .acts,.hint{display:none!important}
+ main{display:block;padding:0}
+ .preview{position:static}
+ .sheet{box-shadow:none;padding:0}
+ #bill{width:72mm}
+}
+</style>
+</head>
+<body>
+<header><span class="logo">NT MEDIA</span><small>Hệ thống in hóa đơn</small></header>
+
+<nav>
+ <button id="t-service" class="on" onclick="setMode('service')">🧾 Hóa đơn dịch vụ</button>
+ <button id="t-garena" onclick="setMode('garena')">🎮 Thẻ Garena</button>
+ <button id="t-viettel" onclick="setMode('viettel')">📱 Thẻ Viettel</button>
+</nav>
+
+<main>
+ <section class="panel" id="form"></section>
+
+ <section class="preview">
+  <div class="sheet"><div id="bill"></div></div>
+  <div class="acts">
+   <button class="btn" onclick="exportBill()">Xuất bill</button>
+   <button class="btn alt" onclick="window.print()">🖨 In bill</button>
+  </div>
+  <p class="hint" style="font-size:12px;color:#666">Bill khổ 80mm, trắng đen, dùng được cho máy in nhiệt. Bấm "Xuất bill" để chốt số hóa đơn và giờ, rồi bấm "In bill".</p>
+ </section>
+</main>
+
+<script>
+const CARDS={
+ garena:{name:"THẺ GARENA",vals:[20000,50000,100000,200000,500000]},
+ viettel:{name:"THẺ VIETTEL",vals:[10000,20000,30000,50000,100000,200000,300000,500000]}
+};
+let mode='service';
+let svc=[{n:'',p:'',q:1}];
+let cart={garena:[],viettel:[]};
+let meta={no:null,time:null};
+let shop={phone:'',addr:''};
+try{shop=JSON.parse(localStorage.getItem('ntshop')||'{"phone":"","addr":""}')}catch(e){}
+const $=id=>document.getElementById(id);
+const money=n=>(Number(n)||0).toLocaleString('vi-VN')+'đ';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let cust='',note='',seri='',code='',txn='',order='';
+function cardInfo(){
+ const s=seri.split('\n').map(x=>x.trim()),c=code.split('\n').map(x=>x.trim());
+ const n=Math.max(s.length,c.length),out=[];
+ for(let i=0;i<n;i++){
+  if(!s[i]&&!c[i])continue;
+  out.push(`<div class="it"><div class="b">Thẻ ${i+1}</div>${s[i]?`<div style="word-break:break-all">Seri: ${esc(s[i])}</div>`:''}${c[i]?`<div style="word-break:break-all">Mã thẻ: ${esc(c[i])}</div>`:''}</div>`);
+ }
+ return out.length?'<hr>'+out.join(''):'';
+}
+
+function nextNo(){
+ let c=1;
+ try{c=(parseInt(localStorage.getItem('ntcount')||'0')+1);localStorage.setItem('ntcount',c)}catch(e){c=Math.floor(Math.random()*9000)+1000}
+ const d=new Date();
+ const p=x=>String(x).padStart(2,'0');
+ return 'NT'+String(d.getFullYear()).slice(2)+p(d.getMonth()+1)+p(d.getDate())+'-'+String(c).padStart(4,'0');
+}
+function exportBill(){
+ meta.no=nextNo();
+ const d=new Date(),p=x=>String(x).padStart(2,'0');
+ meta.time=p(d.getHours())+':'+p(d.getMinutes())+' '+p(d.getDate())+'/'+p(d.getMonth()+1)+'/'+d.getFullYear();
+ if(!order.trim())order='DH'+meta.no.slice(2);
+ if(!txn.trim())txn='GD'+Date.now().toString().slice(-10);
+ renderForm();renderBill();
+}
+function setMode(m){
+ mode=m;meta={no:null,time:null};order='';txn='';
+ ['service','garena','viettel'].forEach(k=>$('t-'+k).classList.toggle('on',k===m));
+ renderForm();renderBill();
+}
+function shopFields(){
+ return `<details><summary>⚙ Thông tin cửa hàng (hiện trên bill)</summary>
+ <label>Số điện thoại</label><input value="${esc(shop.phone)}" oninput="shop.phone=this.value;saveShop()">
+ <label>Địa chỉ</label><input value="${esc(shop.addr)}" oninput="shop.addr=this.value;saveShop()"></details>`;
+}
+function saveShop(){try{localStorage.setItem('ntshop',JSON.stringify(shop))}catch(e){};renderBill()}
+
+function renderForm(){
+ const f=$('form');
+ const common=`<label>Tên khách hàng</label><input value="${esc(cust)}" oninput="cust=this.value;renderBill()" placeholder="Khách lẻ">
+ <label>Mã đơn hàng (để trống = tự tạo khi xuất bill)</label><input value="${esc(order)}" oninput="order=this.value;renderBill()" placeholder="VD: DH261127-0001">
+ <label>Mã giao dịch (để trống = tự tạo khi xuất bill)</label><input value="${esc(txn)}" oninput="txn=this.value;renderBill()" placeholder="VD: GD1234567890">`;
+ if(mode==='service'){
+  f.innerHTML=`<h3>Hóa đơn dịch vụ</h3>${common}
+  <label>Danh sách dịch vụ (tên – đơn giá – SL)</label><div id="rows"></div>
+  <button class="btn alt" onclick="svc.push({n:'',p:'',q:1});renderRows();renderBill()">+ Thêm dịch vụ</button>
+  <label>Ghi chú</label><textarea rows="2" oninput="note=this.value;renderBill()">${esc(note)}</textarea>${shopFields()}`;
+  renderRows();
+ }else{
+  const c=CARDS[mode];
+  f.innerHTML=`<h3>${c.name} – chọn mệnh giá</h3>${common}
+  <label>Bấm mệnh giá để thêm vào bill</label>
+  <div class="chips">${c.vals.map(v=>`<button class="chip" onclick="addCard(${v})">${v.toLocaleString('vi-VN')}đ</button>`).join('')}</div>
+  <label>Các thẻ đã chọn (giá bán – SL)</label><div id="rows"></div>
+  <label>Seri (mỗi thẻ 1 dòng, không bắt buộc)</label>
+  <textarea rows="3" oninput="seri=this.value;renderBill()" placeholder="Dòng 1 = thẻ 1, dòng 2 = thẻ 2...">${esc(seri)}</textarea>
+  <label>Mã thẻ (mỗi thẻ 1 dòng, không bắt buộc)</label>
+  <textarea rows="3" oninput="code=this.value;renderBill()" placeholder="Dòng 1 = thẻ 1, dòng 2 = thẻ 2...">${esc(code)}</textarea>${shopFields()}`;
+  renderRows();
+ }
+}
+function renderRows(){
+ const box=$('rows');if(!box)return;
+ if(mode==='service'){
+  box.innerHTML=svc.map((r,i)=>`<div class="row">
+   <input placeholder="Tên dịch vụ" value="${esc(r.n)}" oninput="svc[${i}].n=this.value;renderBill()">
+   <input type="number" min="0" placeholder="Tiền" value="${r.p}" oninput="svc[${i}].p=this.value;renderBill()">
+   <input type="number" min="1" value="${r.q}" oninput="svc[${i}].q=this.value;renderBill()">
+   <button class="btn del" onclick="svc.splice(${i},1);if(!svc.length)svc.push({n:'',p:'',q:1});renderRows();renderBill()">✕</button></div>`).join('');
+ }else{
+  box.innerHTML=cart[mode].length?cart[mode].map((r,i)=>`<div class="row">
+   <input disabled value="${CARDS[mode].name} ${r.v.toLocaleString('vi-VN')}đ">
+   <input type="number" min="0" value="${r.p}" oninput="cart[mode][${i}].p=this.value;renderBill()">
+   <input type="number" min="1" value="${r.q}" oninput="cart[mode][${i}].q=this.value;renderBill()">
+   <button class="btn del" onclick="cart[mode].splice(${i},1);renderRows();renderBill()">✕</button></div>`).join(''):'<small>Chưa chọn thẻ nào.</small>';
+ }
+}
+function addCard(v){
+ const l=cart[mode],e=l.find(x=>x.v===v);
+ if(e)e.q=(+e.q||0)+1;else l.push({v,p:v,q:1});
+ renderRows();renderBill();
+}
+function renderBill(){
+ let items=[];
+ if(mode==='service')items=svc.filter(r=>r.n.trim()||+r.p).map(r=>({n:r.n||'Dịch vụ',p:+r.p||0,q:+r.q||1}));
+ else items=cart[mode].map(r=>({n:CARDS[mode].name+' '+r.v.toLocaleString('vi-VN')+'đ',p:+r.p||0,q:+r.q||1}));
+ const total=items.reduce((s,r)=>s+r.p*r.q,0);
+ const title=mode==='service'?'HÓA ĐƠN DỊCH VỤ':'HÓA ĐƠN '+CARDS[mode].name;
+ $('bill').innerHTML=`
+ <div class="c"><div class="brand">NT MEDIA</div><div class="tag">DỊCH VỤ · TRUYỀN THÔNG · THẺ CÀO</div>
+ ${shop.addr?`<div>${esc(shop.addr)}</div>`:''}${shop.phone?`<div>ĐT: ${esc(shop.phone)}</div>`:''}</div>
+ <hr><div class="c big">${title}</div>
+ <div class="c">${meta.no?'Số: '+meta.no:'(xem trước – chưa xuất)'}</div>
+ <div class="f"><span>Ngày:</span><span>${meta.time||'--:-- --/--/----'}</span></div>
+ <div class="f"><span>Khách:</span><span>${esc(cust||'Khách lẻ')}</span></div>
+ ${order.trim()?`<div class="f"><span>Mã ĐH:</span><span style="word-break:break-all;text-align:right">${esc(order.trim())}</span></div>`:''}
+ ${txn.trim()?`<div class="f"><span>Mã GD:</span><span style="word-break:break-all;text-align:right">${esc(txn.trim())}</span></div>`:''}
+ <hr>
+ ${items.length?items.map(r=>`<div class="it"><div class="b">${esc(r.n)}</div><div class="f"><span>${r.q} x ${money(r.p)}</span><span>${money(r.p*r.q)}</span></div></div>`).join(''):'<div class="c">— chưa có mục nào —</div>'}
+ <hr><div class="f big"><span>TỔNG</span><span>${money(total)}</span></div>
+ ${mode==='service'?(note.trim()?`<hr><div class="b">Ghi chú:</div><pre>${esc(note)}</pre>`:''):cardInfo()}
+ <hr><div class="c">Cảm ơn quý khách!<br>NT MEDIA – Hẹn gặp lại</div>
+ <div class="c" style="margin-top:6px">*** *** ***</div>`;
+}
+renderForm();renderBill();
+</script>
+</body>
+</html>
